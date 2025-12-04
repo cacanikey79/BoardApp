@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Board;
 use App\Models\User;
+use App\Models\Task;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
@@ -30,10 +31,24 @@ class BoardController extends Controller
         return view('boards.show', compact('board', 'tasks', 'members'));
     }
 
+    public function chartData()
+{
+
+    $tasks = Task::where('status','done')->count(); 
+    $labels = ['Done Tasks'];
+
+    $data = [$tasks];
+
+    return response()->json([
+        'labels' => $labels,
+        'data'   => $data
+    ]);
+}
+
     public function quickCreate()
     {
         $board = Board::create([
-            'title'    => 'Board Baru',
+            'title' => 'Board Baru',
             'owner_id' => Auth::check() ? Auth::id() : null,
         ]);
 
@@ -69,8 +84,8 @@ class BoardController extends Controller
         if (!$user) {
             $randomPassword = Str::random(10);
             $user = User::create([
-                'name'     => 'Penerima',
-                'email'    => $email,
+                'name' => 'Penerima',
+                'email' => $email,
                 'password' => bcrypt($randomPassword)
             ]);
         }
@@ -89,48 +104,48 @@ class BoardController extends Controller
     }
 
     public function datatables(Request $request)
-{
-    $boards = Board::with('owner', 'tasks')->select('boards.*');
+    {
+        $boards = Board::with('owner', 'tasks')->select('boards.*');
 
-    return DataTables::of($boards)
-        ->addIndexColumn()
-        ->addColumn('title_link', function ($board) {
-            return '<a href="' . route('boards.show', $board->id) . '">' . e($board->title) . '</a>';
-        })
-        ->addColumn('owner_name', fn($board) => $board->owner?->name ?? '-')
-        ->addColumn('tasks_count', fn($board) => $board->tasks->count())
-        ->addColumn('created_at_formatted', fn($board) => $board->created_at->format('d M Y'))
-        ->addColumn('action', function ($board) {
+        return DataTables::of($boards)
+            ->addIndexColumn()
+            ->addColumn('title_link', function ($board) {
+                return '<a href="' . route('boards.show', $board->id) . '">' . e($board->title) . '</a>';
+            })
+            ->addColumn('owner_name', fn($board) => $board->owner?->name ?? '-')
+            ->addColumn('tasks_count', fn($board) => $board->tasks->count())
+            ->addColumn('created_at_formatted', fn($board) => $board->created_at->format('d M Y'))
+            ->addColumn('action', function ($board) {
 
-            $btnShow = '<a href="' . route('boards.show', $board->id) . '" class="btn btn-primary me-1 btn-sm">Lihat</a>';
+                $btnShow = '<a href="' . route('boards.show', $board->id) . '" class="btn btn-primary me-1 btn-sm">Lihat</a>';
 
-            $btnDelete = '
+                $btnDelete = '
                 <form action="' . route('boards.destroy', $board->id) . '" method="POST" style="display:inline-block">
                     ' . csrf_field() . method_field('DELETE') . '
                     <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm(\'Yakin ingin menghapus board ini?\')">Hapus</button>
                 </form>';
 
-            $btnExportCsv = '<a href="' . route('boards.export', $board->id) . '" class="btn btn-secondary btn-sm me-1">CSV</a>';
+                $btnExportCsv = '<a href="' . route('boards.export', $board->id) . '" class="btn btn-secondary btn-sm me-1">CSV</a>';
 
 
-            $btnExportPdf = '<a href="' . route('boards.exportPdf', $board->id) . '" class="btn btn-danger btn-sm me-1">PDF</a>';
+                $btnExportPdf = '<a href="' . route('boards.exportPdf', $board->id) . '" class="btn btn-danger btn-sm me-1">PDF</a>';
 
-            return '<div class="d-flex flex-wrap">'
-                . $btnExportCsv
-                . $btnExportPdf
-                . $btnShow
-                . $btnDelete
-                . '</div>';
-        })
-        ->filter(function ($query) use ($request) {
-            if ($search = $request->input('search.value')) {
-                $query->where('title', 'like', "%{$search}%")
-                      ->orWhereHas('owner', fn($q) => $q->where('name', 'like', "%{$search}%"));
-            }
-        })
-        ->rawColumns(['title_link', 'action'])
-        ->make(true);
-}
+                return '<div class="d-flex flex-wrap">'
+                    . $btnExportCsv
+                    . $btnExportPdf
+                    . $btnShow
+                    . $btnDelete
+                    . '</div>';
+            })
+            ->filter(function ($query) use ($request) {
+                if ($search = $request->input('search.value')) {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhereHas('owner', fn($q) => $q->where('name', 'like', "%{$search}%"));
+                }
+            })
+            ->rawColumns(['title_link', 'action'])
+            ->make(true);
+    }
 
 
     public function updateTitle(Request $request, Board $board)
@@ -152,32 +167,32 @@ class BoardController extends Controller
      * 🔹 EXPORT PDF (ditambahkan)
      */
     public function exportPdf(Board $board)
-{
-    $html = "<h2>Board: {$board->title}</h2>";
+    {
+        $html = "<h2>Board: {$board->title}</h2>";
 
-    $html .= "<table border='1' width='100%' cellspacing='0' cellpadding='5'>
+        $html .= "<table border='1' width='100%' cellspacing='0' cellpadding='5'>
                 <tr>
                     <th>#</th>
                     <th>Task</th>
                     <th>Status</th>
                 </tr>";
 
-    foreach ($board->tasks as $i => $task) {
-        $html .= "
+        foreach ($board->tasks as $i => $task) {
+            $html .= "
             <tr>
-                <td>".($i+1)."</td>
+                <td>" . ($i + 1) . "</td>
                 <td>{$task->title}</td>
                 <td>{$task->status}</td>
             </tr>";
+        }
+
+        $html .= "</table>";
+
+        // ↓↓↓ gunakan facade "Pdf" bukan \PDF
+        $pdf = Pdf::loadHTML($html);
+
+        return $pdf->download('board-' . $board->id . '.pdf');
     }
-
-    $html .= "</table>";
-
-    // ↓↓↓ gunakan facade "Pdf" bukan \PDF
-    $pdf = Pdf::loadHTML($html);
-
-    return $pdf->download('board-' . $board->id . '.pdf');
-}
 
 
     public function trash()
@@ -203,4 +218,5 @@ class BoardController extends Controller
         return redirect()->route('boards.index')
             ->with('success', 'Board berhasil dihapus permanen!');
     }
+
 }

@@ -27,7 +27,6 @@ body { background: linear-gradient(135deg, #fceabb 0%, #f8b195 50%, #cfd9df 100%
 .btn-danger:hover { background: #ff3b3d; }
 .btn-secondary:hover { background: #5a6268; }
 .btn-warning:hover { background: #e0a800; }
-/* Kotak search custom */
 #customSearch { max-width: 300px; margin-bottom: 15px; }
 </style>
 
@@ -41,10 +40,7 @@ body { background: linear-gradient(135deg, #fceabb 0%, #f8b195 50%, #cfd9df 100%
                 @csrf
                 <button type="submit" class="btn">+ Buat Board</button>
             </form>
-
-            {{-- Tombol Trash Board --}}
             <a href="{{ route('boards.trash') }}" class="btn btn-secondary">Trash Board</a>
-
         </div>
     </div>
 
@@ -62,22 +58,22 @@ body { background: linear-gradient(135deg, #fceabb 0%, #f8b195 50%, #cfd9df 100%
     {{-- DataTables --}}
     <div class="card shadow-sm p-4 bg-white rounded mb-5">
         <div class="table-responsive">
-            <table id="boardsTable" class="table table-striped align-middle" style="width:100%">
+            <table id="boardsTable" class="table table-striped align-middle">
                 <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Judul</th>
-                        <th>Pemilik</th>
-                        <th>Jumlah Task</th>
-                        <th>Tanggal Dibuat</th>
-                        <th>Aksi</th>
-                    </tr>
+                <tr>
+                    <th>#</th>
+                    <th>Judul</th>
+                    <th>Pemilik</th>
+                    <th>Jumlah Task</th>
+                    <th>Tanggal Dibuat</th>
+                    <th>Aksi</th>
+                </tr>
                 </thead>
             </table>
         </div>
     </div>
 
-    {{-- Grid Board Cards --}}
+    {{-- Board Cards --}}
     <div class="board-grid">
         @forelse($boards as $board)
             <div class="board-card">
@@ -93,39 +89,43 @@ body { background: linear-gradient(135deg, #fceabb 0%, #f8b195 50%, #cfd9df 100%
                     @endif
                 </div>
                 <div class="card-actions">
-                    {{-- Tombol export per board --}}
                     <a href="{{ route('boards.export', $board->id) }}" class="btn btn-secondary btn-sm">Export (.xlsx)</a>
-
                     <a href="{{ route('boards.show', $board->id) }}" class="btn btn-primary btn-sm">Lihat Board</a>
-
                     <form action="{{ route('boards.destroy', $board->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus board ini?')">
-                        @csrf
-                        @method('DELETE')
+                        @csrf @method('DELETE')
                         <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                     </form>
                 </div>
             </div>
         @empty
-            <div class="text-center text-dark fw-semibold mt-5">Belum ada board. Yuk buat yang pertama! ✨</div>
+            <div class="text-center text-dark fw-semibold mt-5">Belum ada board. Yuk buat yang pertama!</div>
         @endforelse
+    </div>
+
+    <div class="row mt-5">
+        <div class="col-6">
+            <h5>Progres</h5>
+            <canvas id="chartbar"></canvas>
+        </div>
     </div>
 </div>
 @endsection
 
 @push('scripts')
 <script>
+/* === DATATABLES === */
 $(function() {
-    $('#boardsTable').DataTable({
+    let table = $('#boardsTable').DataTable({
         processing: true,
         serverSide: true,
         ajax: "{{ route('boards.datatables') }}",
         columns: [
-            { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
-            { data: 'title_link', name: 'title', orderable: true, searchable: true },
-            { data: 'owner_name', name: 'owner_name' },
-            { data: 'tasks_count', name: 'tasks_count' },
-            { data: 'created_at_formatted', name: 'created_at_formatted' },
-            { data: 'action', name: 'action', orderable: false, searchable: false },
+            { data: 'DT_RowIndex', orderable: false, searchable: false },
+            { data: 'title_link' },
+            { data: 'owner_name' },
+            { data: 'tasks_count' },
+            { data: 'created_at_formatted' },
+            { data: 'action', orderable: false, searchable: false },
         ],
         order: [[1, 'asc']],
         lengthMenu: [5,10,25,50],
@@ -133,13 +133,55 @@ $(function() {
             sLengthMenu: "Tampilkan _MENU_ data",
             sInfo: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
             sZeroRecords: "Tidak ada board ditemukan",
-        },
-        dom: 'lfrtip'
+        }
     });
 
-    $('#customSearch').on('keyup', function() {
-        $('#boardsTable').DataTable().search(this.value).draw();
+    $('#customSearch').keyup(function() {
+        table.search(this.value).draw();
     });
 });
+
+
+let labelChartBar = null;
+let dataChartBar = null;
+
+$(function () {
+    $.ajax({
+        url: "{{ route('boards.chartData') }}",
+        method: 'GET',
+        success: function(response) {
+            labelChartBar = response.labels;
+            dataChartBar = response.data;
+            showChartBar();
+        },
+        error: function(err) {
+            console.error("Gagal mengambil chart data", err);
+        }
+    });
+});
+
+
+function showChartBar() {
+    const ctxBar = document.getElementById('chartbar');
+
+    new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+            labels: labelChartBar,
+            datasets: [{
+                label: 'Jumlah Task Selesai',
+                data: dataChartBar,
+                backgroundColor: 'rgba(108, 99, 255, 0.7)',
+                borderColor: 'rgba(108, 99, 255, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+}
 </script>
 @endpush

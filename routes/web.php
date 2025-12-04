@@ -14,7 +14,10 @@ Route::get('/', fn() => redirect()->route('boards.index'))->name('home');
 // ⚡ Route DataTables (harus di luar group)
 Route::get('/boards/datatables', [BoardController::class, 'datatables'])->name('boards.datatables');
 
+
 Route::prefix('boards')->name('boards.')->group(function () {
+
+   Route::get('/chart-data', [BoardController::class, 'chartData'])->name('chartData');
 
     // Boards utama
     Route::get('/', [BoardController::class, 'index'])->name('index');
